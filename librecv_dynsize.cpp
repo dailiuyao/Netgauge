@@ -2,6 +2,10 @@
 #ifdef NG_MPI
 
 #include <mpi.h>
+// MPI_Type_extent was removed in MPI-3.0 (Open MPI 5 turns its use into a compile error).
+#undef MPI_Type_extent
+static inline int ng_type_extent(MPI_Datatype t, MPI_Aint* e) { MPI_Aint lb; return MPI_Type_get_extent(t, &lb, e); }
+#define MPI_Type_extent(t, e) ng_type_extent(t, e)
 #include <stdio.h>
 #include <semaphore.h>
 #include <stdlib.h>
