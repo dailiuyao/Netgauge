@@ -27,7 +27,7 @@ int send_buff_id = 0;
 
 int recv_buff_id = 0;
 
-int nccl_malloc_size = 0;
+long nccl_malloc_size = 0;  /* bytes; int overflowed above about 200 MiB per message */
 
 // extern ncclComm_t ncclComm;
 
@@ -439,7 +439,7 @@ static int prtt_do_benchmarks(unsigned long data_size, struct ng_module *module,
  * and n is defined as const */
 void loggp_do_benchmarks(struct ng_module *module) {
   /** size of the buffer used for transmission tests */
-  int buffer_size;
+  size_t buffer_size;
 
   /** the buffer used for transmission tests */
   char *buffer;
@@ -527,7 +527,15 @@ void loggp_do_benchmarks(struct ng_module *module) {
   if (loggp_prepare_benchmarks(module)) return;
   
   /* get needed data buffer memory */
-  buffer_size = (g_options.max_datasize + module->headerlen)*n;
+  /* The size range of the test can be set from the environment (bytes):
+   *   NG_LOGGP_START   first message size            (default NG_START_PACKET_SIZE)
+   *   NG_LOGGP_MAX     largest message size          (default: the compiled-in maximum)
+   *   NG_LOGGP_STEP    additive step                 (default 1024)
+   *   NG_LOGGP_FACTOR  multiply the size by this instead of adding the step (2: 1, 2, 4, ...)
+   * so that the parameters can be measured on the message sizes they are used for. */
+  if (getenv("NG_LOGGP_MAX") && strtoul(getenv("NG_LOGGP_MAX"), NULL, 10) > 0)
+    g_options.max_datasize = strtoul(getenv("NG_LOGGP_MAX"), NULL, 10);
+  buffer_size = ((size_t)g_options.max_datasize + module->headerlen)*n;
   // printf("buffer_size is %d bytes\n", buffer_size);
   ng_info(NG_VLEV2, "Allocating %d bytes data buffer", buffer_size);
   NG_MALLOC(module, void*, buffer_size, buffer);
@@ -537,7 +545,7 @@ void loggp_do_benchmarks(struct ng_module *module) {
   }
   
   ng_info(NG_VLEV2, "Initializing data buffer");
-  for (i = 0; i < buffer_size; i++) buffer[i] = i & 0xff;
+  { size_t bi; for (bi = 0; bi < buffer_size; bi++) buffer[bi] = bi & 0xff; }
 
   // /**the cuda buffer**/
   // MycudaMalloc(&cuda_buff, data_size * sizeof(double));
@@ -585,10 +593,14 @@ void loggp_do_benchmarks(struct ng_module *module) {
    * - geometrically increments data_size (i.e. data_size = data_size * 2)
    *  (- geometrically decrements test_count) not yet implemented
    */
-  for (data_size = NG_START_PACKET_SIZE;
+  unsigned long ng_start = NG_START_PACKET_SIZE, ng_step = 1024, ng_factor = 0;
+  if (getenv("NG_LOGGP_START") && strtoul(getenv("NG_LOGGP_START"), NULL, 10) > 0) ng_start = strtoul(getenv("NG_LOGGP_START"), NULL, 10);
+  if (getenv("NG_LOGGP_STEP") && strtoul(getenv("NG_LOGGP_STEP"), NULL, 10) > 0) ng_step = strtoul(getenv("NG_LOGGP_STEP"), NULL, 10);
+  if (getenv("NG_LOGGP_FACTOR")) ng_factor = strtoul(getenv("NG_LOGGP_FACTOR"), NULL, 10);
+  for (data_size = ng_start;
 	     !g_stop_tests && data_size > 0 && data_size <= g_options.max_datasize;
 	     //get_next_testparams(&data_size, &test_count, &g_options)) {
-	     data_size+=1024) {
+	     data_size = (ng_factor >= 2) ? data_size * ng_factor : data_size + ng_step) {
       
     if (!g_options.server) {
       printf("Testing %lu bytes %lu times:\n", data_size, test_count);

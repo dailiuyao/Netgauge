@@ -104,7 +104,7 @@ extern "C" {
 
   extern int recv_buff_id;
 
-  extern int nccl_malloc_size;
+  extern long nccl_malloc_size;
 
 /**
  * cuda buffer

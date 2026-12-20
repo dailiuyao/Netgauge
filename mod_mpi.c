@@ -83,12 +83,12 @@ static int mpi_sendto(int dst, void *buffer, int size) {
 //   CUDACHECK(MycudaMalloc(&cuda_buff, size * sizeof(int8_t)));
 //   CUDACHECK(MycudaMemcpy(cuda_buff, buffer, size * sizeof(int8_t), MycudaMemcpyHostToDevice));
 
-  if ((send_buff_id * size + size) > nccl_malloc_size) {
+  if (((long)send_buff_id * size + size) > nccl_malloc_size) {
       printf(stderr, "Error: Attempting to access out-of-bounds memory in send\n");
       // Handle error, e.g., skip the send or abort.
    } else {
       // printf("send_buff_id in ncclsend is %d, size is %d, pointer address is %p\n", send_buff_id, size, ((char*)(cuda_send_buff) + send_buff_id * size * sizeof(int8_t)));
-      NCCLCHECK(MyncclSend((char*)(cuda_send_buff) + send_buff_id * size * sizeof(int8_t), size, ncclChar, dst, my_ncclComm, my_s));
+      NCCLCHECK(MyncclSend((char*)(cuda_send_buff) + (size_t)send_buff_id * size, size, ncclChar, dst, my_ncclComm, my_s));
       // NCCLCHECK(MyncclSend(cuda_send_buff + send_buff_id * size * sizeof(int8_t), size, ncclChar, dst, my_ncclComm, my_s));
 
    }
@@ -152,12 +152,12 @@ static int mpi_test(NG_Request *req) {
    // void* cuda_buff;
    // CUDACHECK(MycudaMalloc(&cuda_buff, size * sizeof(int8_t)));
 
-   if ((recv_buff_id * size + size) > nccl_malloc_size) {
+   if (((long)recv_buff_id * size + size) > nccl_malloc_size) {
       printf(stderr, "Error: Attempting to access out-of-bounds memory in recv\n");
       // Handle error, e.g., skip the send or abort.
    } else {
       // printf("recv_buff_id in ncclrecv is %d, size is %d, pointer address is %p\n", recv_buff_id, size, ((char*)(cuda_recv_buff) + recv_buff_id * size * sizeof(int8_t)));
-      NCCLCHECK(MyncclRecv((char*)(cuda_recv_buff) + recv_buff_id * size*sizeof(int8_t), size, ncclChar, src, my_ncclComm, my_s));
+      NCCLCHECK(MyncclRecv((char*)(cuda_recv_buff) + (size_t)recv_buff_id * size, size, ncclChar, src, my_ncclComm, my_s));
    }
    // NCCLCHECK(MyncclRecv(cuda_recv_buff + recv_buff_id * size*sizeof(int8_t), size, ncclChar, src, my_ncclComm, my_s));
    CUDACHECK(MycudaStreamSynchronize(my_s));
